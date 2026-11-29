@@ -20,9 +20,9 @@ import java.util.Locale;
 /** Renders every screen and handles touch. Match rules live in {@link Game}, saved data in {@link Profile}. */
 public final class GameView extends View {
 
-    static final String VERSION = "v3.9";
+    static final String VERSION = "v4.0";
     /** must match versionCode in app/build.gradle */
-    static final int VERSION_CODE = 21;
+    static final int VERSION_CODE = 22;
 
     // hub screens
     static final int S_LOBBY = 0, S_SHOP = 1, S_PLANET = 2, S_PLAYMENU = 3, S_BANNER = 4, S_ENCHANT = 5, S_GAME = 6,
@@ -582,8 +582,32 @@ public final class GameView extends View {
     int scrollOwner = -1;
 
     /** start a scroll window for this frame; content draws translated by -scrollY */
+    /** remembered offsets, so a screen list and a popup list can both scroll without resetting each other */
+    final java.util.HashMap<Integer, Float> scrollMem = new java.util.HashMap<>();
+    /** the list that took the last touch (the topmost one drawn last frame) */
+    int scrollActive = -1, scrollLastBegun = -1;
+
     void beginScroll(Canvas c, int owner, RectF view, float contentH, float dt) {
-        if (scrollOwner != owner) { scrollOwner = owner; scrollY = 0; scrollVel = 0; }
+        if (scrollOwner != owner) {
+            if (scrollOwner != -1) scrollMem.put(scrollOwner, scrollY);
+            Float m = scrollMem.get(owner);
+            scrollOwner = owner;
+            scrollY = m == null ? 0 : m;
+        }
+        scrollLastBegun = owner;
+        boolean active = owner == scrollActive;
+        if (!active) {
+            // only the active list keeps momentum
+            float v = scrollVel;
+            scrollVel = 0;
+            beginScrollInner(c, view, contentH, dt);
+            scrollVel = v;
+            return;
+        }
+        beginScrollInner(c, view, contentH, dt);
+    }
+
+    void beginScrollInner(Canvas c, RectF view, float contentH, float dt) {
         scrollOn = true;
         scrollView.set(view);
         scrollMax = Math.max(0, contentH - view.height());
@@ -594,6 +618,7 @@ public final class GameView extends View {
         }
         if (scrollY < 0) { scrollY = 0; scrollVel = 0; }
         if (scrollY > scrollMax) { scrollY = scrollMax; scrollVel = 0; }
+        scrollMem.put(scrollOwner, scrollY);
         c.save();
         c.clipRect(view.left, view.top, view.right, view.bottom);
         c.translate(0, -scrollY);
@@ -715,6 +740,8 @@ public final class GameView extends View {
         }
         btns.clear();
         scrollOn = false;
+        if (scrollLastBegun != -1) scrollActive = scrollLastBegun;
+        scrollLastBegun = -1;
         if (consoleApp) consoleBg(c);
         else {
             if (bg != null) c.drawBitmap(bg, 0, 0, null);
@@ -2064,46 +2091,82 @@ public final class GameView extends View {
     // ================================================================== shop
     void drawShop(Canvas c) {
         header(c, L.t("ร้านค้า", "Shop"), 0, pf.stars, 4, pf.gold);
-        float cw = (W - 140 * u) / 2f, ch = 340 * u, y0 = 220 * u;
-        String[] names = {L.t("ของขวัญรายวัน", "Daily gift"), L.t("พลาซ่า (เทรด/ขาย)", "Plaza (trade / sell)"), L.t("สกินดวงดาว", "Planet skins")};
+        RectF view = new RectF(0, 200 * u, W, navTop - 10 * u);
+        float cw = (W - 140 * u) / 2f, ch = 320 * u;
+        float hs = (W - 100 * u) / 3f, hh = hs + 130 * u;
+        float gw = (W - 100 * u) / 4f, gh = 290 * u;
+        int n = Defs.GOLD_SHOP.length;
+        float contentH = 20 * u + 2 * ch + 30 * u + 150 * u + hh + 120 * u + (float) Math.ceil(n / 4f) * gh + 120 * u;
+        beginScroll(c, 1100, view, contentH, 0.016f);
+        float y0 = view.top + 20 * u;
+        String[] names = {L.t("ของขวัญรายวัน", "Daily gift"), L.t("พลาซ่า (ตลาด/เทรด)", "Plaza (market / trade)"), L.t("สกินดวงดาว", "Planet skins")};
         int[] cols = {0xFF33C6A6, 0xFFFFC21F, 0xFF4FA3FF};
         int[] icon = {0, 4, 3};
         for (int i = 0; i < 3; i++) {
-            float appear = ease(Math.min(1f, Math.max(0f, (transT - i * 0.06f) / 0.35f)));
             float x = i == 0 ? 50 * u : 50 * u + ((i - 1) % 2) * (cw + 40 * u);
-            float y = y0 + (i == 0 ? 0 : ch + 30 * u) + (1f - appear) * 60 * u;
+            float y = y0 + (i == 0 ? 0 : ch + 30 * u);
             RectF q = new RectF(x, y, i == 0 ? W - 50 * u : x + cw, y + ch);
             rarityCard(c, q, cols[i], true, false, 36 * u);
             float ix = q.centerX(), iy = q.top + ch * 0.34f + (float) Math.sin(anim * 2.2f + i) * 8 * u;
-            glowCircle(c, ix, iy, 110 * u, alpha(cols[i], 0x55));
-            shopIcon(c, icon[i], ix, iy, 68 * u);
-            text(c, names[i], q.centerX(), q.bottom - 110 * u, 38 * u, 0xFFFFFFFF, Paint.Align.CENTER, cw - 30 * u);
+            glowCircle(c, ix, iy, 100 * u, alpha(cols[i], 0x55));
+            shopIcon(c, icon[i], ix, iy, 62 * u);
+            text(c, names[i], q.centerX(), q.bottom - 105 * u, 36 * u, 0xFFFFFFFF, Paint.Align.CENTER, cw - 30 * u);
             if (i == 0) {
                 boolean ready = pf.giftReady();
-                rf.set(q.left + 30 * u, q.bottom - 90 * u, q.right - 30 * u, q.bottom - 22 * u);
-                button(c, rf, ready ? L.t("รับของล็อกอิน", "Claim login reward") : L.t("ปฏิทินล็อกอิน", "Login calendar"),
-                        0xFF2E9A6A, true, () -> popup = P_LOGIN);
+                RectF b = new RectF(q.left + 30 * u, q.bottom - 88 * u, q.right - 30 * u, q.bottom - 22 * u);
+                flatOrButton(c, b, ready ? L.t("รับของล็อกอิน", "Claim login reward") : L.t("ปฏิทินล็อกอิน", "Login calendar"), 0xFF2E9A6A, true);
+                scrollBtn(b, () -> popup = P_LOGIN);
             } else if (i == 2) {
-                plain(c, L.t("Raid Capsule • ร้านค้า Raid", "Raid Capsule • Raid shop"), q.centerX(), q.bottom - 50 * u, 26 * u, 0xFFB8F6FF, Paint.Align.CENTER, cw - 20 * u);
-                btns.add(new Btn(q, () -> {
+                plain(c, L.t("Raid Capsule • ร้านค้า Raid", "Raid Capsule • Raid shop"), q.centerX(), q.bottom - 48 * u, 24 * u, 0xFFB8F6FF, Paint.Align.CENTER, cw - 20 * u);
+                scrollBtn(q, () -> {
                     if (raidOpen()) popup = P_RSHOP;
                     else showToast(L.t("ชนะให้ครบ " + RAID_WINS + " ครั้งเพื่อปลดล็อกร้าน Raid", "Win " + RAID_WINS + " games to unlock the Raid shop"));
-                }));
+                });
             } else {
-                plain(c, L.t("หา Gold Coin จากการขายและเทรด", "Earn Gold Coins by selling and trading"), q.centerX(), q.bottom - 50 * u, 24 * u, 0xFFFFE9A0, Paint.Align.CENTER, cw - 20 * u);
-                btns.add(new Btn(q, () -> go(S_PLAZA)));
+                plain(c, L.t("ขายดาวให้ผู้เล่นอื่นรับ Gold", "Sell planets to players for Gold"), q.centerX(), q.bottom - 48 * u, 22 * u, 0xFFFFE9A0, Paint.Align.CENTER, cw - 20 * u);
+                scrollBtn(q, () -> go(S_PLAZA));
             }
         }
+        // ---- Hour Skin: three skins that change every hour
+        float hy = y0 + 2 * ch + 60 * u;
+        long hr = Defs.bannerHour(System.currentTimeMillis());
+        long left = (hr + 1) * 3600000L - System.currentTimeMillis();
+        text(c, "Hour Skin", 50 * u, hy + 46 * u, 44 * u, 0xFFFFD23F, Paint.Align.LEFT, 0);
+        plain(c, L.t("เปลี่ยนใน ", "Changes in ") + clock(left), W - 50 * u, hy + 44 * u, 26 * u, 0xFFE6E0FF, Paint.Align.RIGHT, 0);
+        plain(c, L.t("สกินชุดใหม่ทุกชั่วโมง • สกิน Chrono มีขายที่นี่ที่เดียว", "New skins every hour • Chrono skins are sold only here"), 50 * u, hy + 92 * u, 22 * u, 0xFFC9C2E6, Paint.Align.LEFT, W - 100 * u);
+        hy += 120 * u;
+        int[] offers = Skins.hourOffers(hr);
+        for (int k = 0; k < 3; k++) {
+            final int key = offers[k];
+            int st = Skins.styleOf(key), pt = Skins.planetOf(key), price = Skins.hourPrice(key);
+            boolean own = pf.skins.contains(key);
+            RectF q = new RectF(50 * u + k * hs + 6 * u, hy, 50 * u + (k + 1) * hs - 6 * u, hy + hh);
+            int tc = Defs.RARITY_COLOR[Math.min(Defs.RARITY_COLOR.length - 1, Skins.TIER[st])];
+            rarityCard(c, q, st == Skins.CHRONO ? 0xFFFFC21F : tc, !own, false, 24 * u);
+            if (st == Skins.CHRONO) pill(c, q.centerX(), q.top + 28 * u, L.t("ร้านเท่านั้น", "SHOP ONLY"), 22 * u, 0xFFFFD23F, 0xEE1A1006);
+            sprite(c, skinBmp(pt, st), q.centerX(), q.top + hs * 0.5f, hs * 0.34f, own ? 110 : 255);
+            plain(c, Skins.NAME[st], q.centerX(), q.top + hs + 8 * u, 26 * u, 0xFFFFFFFF, Paint.Align.CENTER, hs - 20 * u);
+            plain(c, Defs.P_NAME[pt], q.centerX(), q.top + hs + 44 * u, 22 * u, 0xFFC9C2E6, Paint.Align.CENTER, hs - 20 * u);
+            pill(c, q.centerX(), q.bottom - 36 * u, own ? L.t("มีแล้ว", "Owned") : price + " Gold", 28 * u, own ? 0xFFC9C2E6 : pf.gold >= price ? 0xFFFFD23F : 0xFFB08A60, 0xEE1A1006);
+            if (!own) scrollBtn(q, () -> {
+                if (pf.gold < Skins.hourPrice(key)) { showToast(L.t("Gold ไม่พอ • หา Gold จากภารกิจหรือขายดาวในตลาด", "Not enough Gold • earn it from missions or by selling planets")); return; }
+                Dialogs.confirm(ctx, "Hour Skin", Skins.name(key) + " • " + Skins.hourPrice(key) + " Gold?", L.t("ซื้อ", "Buy"), () -> {
+                    String s = pf.buyHourSkin(key);
+                    if (s == null) return;
+                    Sfx.play(Sfx.RARE);
+                    showToast(L.t("ได้สกิน ", "New skin: ") + s);
+                    pushNow();
+                });
+            });
+        }
         // ---- Gold shop
-        float gy = y0 + 2 * ch + 70 * u;
+        float gy = hy + hh + 40 * u;
         goldIcon(c, 74 * u, gy + 26 * u, 22 * u);
         text(c, L.t("ร้าน Gold Coin", "Gold Coin shop"), 110 * u, gy + 42 * u, 40 * u, 0xFFFFD23F, Paint.Align.LEFT, 0);
-        int n = Defs.GOLD_SHOP.length, cols4 = 4;
-        float gw = (W - 100 * u) / cols4, gh = Math.min(300 * u, (navTop - gy - 90 * u) / 2f);
         for (int k = 0; k < n; k++) {
             final int ki = k;
             int[] it = Defs.GOLD_SHOP[k];
-            float x = 50 * u + (k % cols4) * gw, y = gy + 70 * u + (k / cols4) * gh;
+            float x = 50 * u + (k % 4) * gw, y = gy + 70 * u + (k / 4) * gh;
             RectF q = new RectF(x + 6 * u, y + 6 * u, x + gw - 6 * u, y + gh - 6 * u);
             boolean can = pf.gold >= it[2];
             rarityCard(c, q, 0xFFFFC21F, can, false, 22 * u);
@@ -2117,15 +2180,16 @@ public final class GameView extends View {
             }
             String nm = it[0] == 0 ? "Star" : it[0] == 1 ? "Crystal" : it[0] == 3 ? "Raid Capsule" : it[0] == 9 ? "Millite" : Items.NAME[it[0] - 4];
             plain(c, (it[1] > 1 ? it[1] + " " : "") + nm, q.centerX(), q.bottom - gh * 0.3f, 21 * u, 0xFFFFFFFF, Paint.Align.CENTER, gw - 20 * u);
-            pill(c, q.centerX(), q.bottom - gh * 0.12f, it[2] + " Gold", 22 * u, 0xFF3A2400, can ? 0xFFFFD23F : 0xFF8A84A0);
-            btns.add(new Btn(q, () -> {
+            pill(c, q.centerX(), q.bottom - gh * 0.12f, it[2] + " Gold", 26 * u, can ? 0xFFFFD23F : 0xFF8A84A0, 0xEE1A1006);
+            scrollBtn(q, () -> {
                 String s = pf.buyGold(ki);
-                if (s == null) { showToast(L.t("Gold ไม่พอ • ขายของใน Plaza เพื่อหา Gold", "Not enough Gold • sell things in the Plaza")); return; }
+                if (s == null) { showToast(L.t("Gold ไม่พอ • หา Gold จากภารกิจรายวัน/สัปดาห์ หรือขายดาวในตลาด", "Not enough Gold • daily/weekly missions or sell planets")); return; }
                 Sfx.play(Sfx.GACHA);
                 showToast(L.t("ซื้อแล้ว: ", "Bought: ") + s);
                 pushNow();
-            }));
+            });
         }
+        endScroll(c);
     }
 
     void shopIcon(Canvas c, int kind, float x, float y, float r) {
@@ -2748,9 +2812,13 @@ public final class GameView extends View {
         float contentH = l.size() * rowH + 20 * u;
         int owner = 7000 + (chatWith == null ? 0 : Math.abs(chatWith.uid.hashCode() % 999));
         // open at the newest message, and jump there after sending
-        boolean fresh = scrollOwner != owner;
-        if (contentH != chatLastH) { if (scrollY >= scrollMax - 5) chatStick = true; chatLastH = contentH; }
-        if (fresh || chatStick) { scrollOwner = owner; scrollVel = 0; scrollY = Math.max(0, contentH - view.height()); }
+        boolean fresh = !scrollMem.containsKey(owner);
+        if (contentH != chatLastH) { if (scrollOwner == owner && scrollY >= scrollMax - 5) chatStick = true; chatLastH = contentH; }
+        if (fresh || chatStick) {
+            float bottom = Math.max(0, contentH - view.height());
+            scrollMem.put(owner, bottom);
+            if (scrollOwner == owner) { scrollY = bottom; scrollVel = 0; }
+        }
         chatStick = false;
         beginScroll(c, owner, view, contentH, 0.016f);
         float yy = view.top + 10 * u;
@@ -3051,38 +3119,76 @@ public final class GameView extends View {
     }
 
     void evMissions(Canvas c) {
-        plain(c, L.t("ภารกิจรีเซ็ตทุกวัน • ทำครบ 3 อันรับโบนัส", "Missions reset daily • finish all 3 for a bonus"), 50 * u, 335 * u, 26 * u, 0xFFE6E0FF, Paint.Align.LEFT, W - 100 * u);
-        float y = 370 * u, h = 230 * u;
+        pf.refreshWeekly();
+        RectF view = new RectF(30 * u, 320 * u, W - 30 * u, navTop - 20 * u);
+        float h = 210 * u, bh = 200 * u;
+        float contentH = 70 * u + Missions.PER_DAY * (h + 16 * u) + bh + 110 * u + Missions.PER_WEEK * (h + 16 * u) + bh + 40 * u;
+        beginScroll(c, 3100, view, contentH, 0.016f);
+        float y = view.top;
         String[] rk = {"Star", "Crystal", "Crystal Oil"};
+        text(c, L.t("ภารกิจรายวัน", "Daily missions"), 50 * u, y + 48 * u, 38 * u, 0xFFFFD23F, Paint.Align.LEFT, 0);
+        plain(c, L.t("รีเซ็ตทุกวัน • ข้อละ +" + Missions.DAILY_GOLD + " Gold", "Reset daily • +" + Missions.DAILY_GOLD + " Gold each"), W - 50 * u, y + 46 * u, 24 * u, 0xFFE6E0FF, Paint.Align.RIGHT, 0);
+        y += 70 * u;
         for (int i = 0; i < Missions.PER_DAY; i++) {
             final int mi = i;
             int t = pf.missionType[i];
-            RectF box = new RectF(40 * u, y, W - 40 * u, y + h);
-            boolean done = pf.missionDone[i], ready = pf.missionReady(i);
-            modeCard(c, box, done ? 0xFF4A4562 : ready ? 0xFF7CFF8A : 0xFF4F8BFF, 0xEE141030);
-            text(c, Missions.name(t), box.left + 40 * u, box.top + 70 * u, 36 * u, done ? 0xFF8A84A0 : 0xFFFFFFFF, Paint.Align.LEFT, box.width() - 340 * u);
-            int prog = pf.missionProg[i], tgt = Missions.TARGET[t];
-            progressBar(c, box.left + 40 * u, box.top + 110 * u, box.width() - 360 * u, 22 * u, prog / (float) tgt, ready || done ? 0xFF7CFF8A : 0xFF4F8BFF);
-            plain(c, prog + " / " + tgt, box.left + 40 * u, box.top + 170 * u, 26 * u, 0xFFC9C2E6, Paint.Align.LEFT, 0);
-            plain(c, "+" + Missions.REWARD[t] + " " + rk[Math.min(2, Missions.REWARD_KIND[t])], box.left + box.width() - 360 * u, box.top + 170 * u, 26 * u, 0xFFFFE27A, Paint.Align.RIGHT, 0);
-            rf.set(box.right - 280 * u, box.centerY() - 55 * u, box.right - 30 * u, box.centerY() + 55 * u);
-            button(c, rf, done ? L.t("รับแล้ว", "Claimed") : L.t("รับ", "Claim"), 0xFF2FB86A, ready, () -> {
-                String s = pf.claimMission(mi);
+            missionCard(c, y, h, Missions.name(t), pf.missionProg[i], Missions.TARGET[t], pf.missionDone[i], pf.missionReady(i),
+                    "+" + Missions.REWARD[t] + " " + rk[Math.min(2, Missions.REWARD_KIND[t])] + " + " + Missions.DAILY_GOLD + " Gold", () -> {
+                        String s = pf.claimMission(mi);
+                        if (s != null) { Sfx.play(Sfx.COIN); showToast("+" + s); pushNow(); }
+                    });
+            y += h + 16 * u;
+        }
+        bonusCard(c, y, bh, pf.bonusReady(), pf.missionBonus, L.t("โบนัสรายวันทำครบ", "Daily all-clear"),
+                Missions.BONUS_CRYSTAL + " Crystal + 1 Raid Capsule + 1 Nebula + " + Missions.BONUS_GOLD + " Gold", () -> {
+                    String s = pf.claimBonus();
+                    if (s != null) { Sfx.play(Sfx.RARE); showToast("+" + s); pushNow(); }
+                });
+        y += bh + 40 * u;
+        int dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK);
+        int daysLeft = (java.util.Calendar.MONDAY - dow + 7) % 7;
+        long left = (daysLeft == 0 ? 7 : daysLeft) * 86400000L;
+        text(c, L.t("ภารกิจรายสัปดาห์", "Weekly missions"), 50 * u, y + 48 * u, 38 * u, 0xFFFFD23F, Paint.Align.LEFT, 0);
+        plain(c, L.t("รีเซ็ตใน ", "Resets in ") + Math.max(0, left / 86400000L) + L.t(" วัน", "d"), W - 50 * u, y + 46 * u, 24 * u, 0xFFE6E0FF, Paint.Align.RIGHT, 0);
+        y += 70 * u;
+        for (int i = 0; i < Missions.PER_WEEK; i++) {
+            final int mi = i;
+            int t = pf.wType[i];
+            missionCard(c, y, h, Missions.wname(t), pf.wProg[i], Missions.W_TARGET[t], pf.wDone[i], pf.wReady(i), "+" + Missions.W_GOLD[t] + " Gold", () -> {
+                String s = pf.claimWeekly(mi);
                 if (s != null) { Sfx.play(Sfx.COIN); showToast("+" + s); pushNow(); }
             });
-            y += h + 20 * u;
+            y += h + 16 * u;
         }
-        RectF bb = new RectF(40 * u, y + 10 * u, W - 40 * u, y + 230 * u);
-        boolean bonus = pf.bonusReady();
-        modeCard(c, bb, bonus ? 0xFFFFD23F : 0xFF4A4562, 0xEE2A1E0A);
-        trophy(c, bb.left + 90 * u, bb.centerY(), 50 * u);
-        text(c, L.t("โบนัสทำครบ", "All-clear bonus"), bb.left + 170 * u, bb.top + 85 * u, 38 * u, 0xFFFFFFFF, Paint.Align.LEFT, bb.width() - 460 * u);
-        plain(c, Missions.BONUS_CRYSTAL + " Crystal + " + Missions.BONUS_CAPSULE + " Raid Capsule + 1 Nebula Core", bb.left + 170 * u, bb.top + 140 * u, 24 * u, 0xFFFFE27A, Paint.Align.LEFT, bb.width() - 460 * u);
-        rf.set(bb.right - 280 * u, bb.centerY() - 55 * u, bb.right - 30 * u, bb.centerY() + 55 * u);
-        button(c, rf, pf.missionBonus ? L.t("รับแล้ว", "Claimed") : L.t("รับ", "Claim"), 0xFFE0A020, bonus, () -> {
-            String s = pf.claimBonus();
-            if (s != null) { Sfx.play(Sfx.RARE); showToast("+" + s); pushNow(); }
-        });
+        bonusCard(c, y, bh, pf.wBonusReady(), pf.wBonus, L.t("โบนัสรายสัปดาห์ทำครบ", "Weekly all-clear"),
+                Missions.W_BONUS_GOLD + " Gold + " + Missions.W_BONUS_CAPSULE + " Raid Capsule", () -> {
+                    String s = pf.claimWeeklyBonus();
+                    if (s != null) { Sfx.play(Sfx.RARE); showToast("+" + s); pushNow(); }
+                });
+        endScroll(c);
+    }
+
+    void missionCard(Canvas c, float y, float h, String name, int prog, int tgt, boolean done, boolean ready, String reward, Runnable claim) {
+        RectF box = new RectF(40 * u, y, W - 40 * u, y + h);
+        modeCard(c, box, done ? 0xFF4A4562 : ready ? 0xFF7CFF8A : 0xFF4F8BFF, 0xEE141030);
+        text(c, name, box.left + 40 * u, box.top + 64 * u, 34 * u, done ? 0xFF8A84A0 : 0xFFFFFFFF, Paint.Align.LEFT, box.width() - 340 * u);
+        progressBar(c, box.left + 40 * u, box.top + 100 * u, box.width() - 360 * u, 22 * u, Math.min(1f, prog / (float) tgt), ready || done ? 0xFF7CFF8A : 0xFF4F8BFF);
+        plain(c, prog + " / " + tgt, box.left + 40 * u, box.top + 160 * u, 24 * u, 0xFFC9C2E6, Paint.Align.LEFT, 0);
+        plain(c, reward, box.left + box.width() - 340 * u, box.top + 160 * u, 24 * u, 0xFFFFE27A, Paint.Align.RIGHT, box.width() - 520 * u);
+        RectF bt = new RectF(box.right - 270 * u, box.centerY() - 50 * u, box.right - 30 * u, box.centerY() + 50 * u);
+        flatOrButton(c, bt, done ? L.t("รับแล้ว", "Claimed") : L.t("รับ", "Claim"), 0xFF2FB86A, ready);
+        if (ready) scrollBtn(bt, claim);
+    }
+
+    void bonusCard(Canvas c, float y, float h, boolean ready, boolean claimed, String title, String reward, Runnable claim) {
+        RectF bb = new RectF(40 * u, y, W - 40 * u, y + h);
+        modeCard(c, bb, ready ? 0xFFFFD23F : 0xFF4A4562, 0xEE2A1E0A);
+        trophy(c, bb.left + 90 * u, bb.centerY(), 46 * u);
+        text(c, title, bb.left + 170 * u, bb.top + 80 * u, 36 * u, 0xFFFFFFFF, Paint.Align.LEFT, bb.width() - 460 * u);
+        plain(c, reward, bb.left + 170 * u, bb.top + 132 * u, 22 * u, 0xFFFFE27A, Paint.Align.LEFT, bb.width() - 460 * u);
+        RectF bt = new RectF(bb.right - 270 * u, bb.centerY() - 50 * u, bb.right - 30 * u, bb.centerY() + 50 * u);
+        flatOrButton(c, bt, claimed ? L.t("รับแล้ว", "Claimed") : L.t("รับ", "Claim"), 0xFFE0A020, ready);
+        if (ready) scrollBtn(bt, claim);
     }
 
     void evLogin(Canvas c, float top) {
@@ -3544,12 +3650,14 @@ public final class GameView extends View {
                 sprite(c, skinBmp(pt, st), cr.centerX(), cr.centerY(), cell * 0.36f, own ? 255 : 40);
                 if (!own) text(c, "?", cr.centerX(), cr.centerY() + 16 * u, 48 * u, 0x996A6488);
                 if (Skins.event(st)) pill(c, cr.centerX(), cr.bottom - 16 * u, "EVENT", 16 * u, 0xFF3A0010, 0xFFFF6A8B);
+                else if (Skins.shopOnly(st)) pill(c, cr.centerX(), cr.bottom - 16 * u, "SHOP", 16 * u, 0xFF2A1A06, 0xFFFFD23F);
                 if (on) pill(c, cr.centerX(), cr.top + 18 * u, L.t("ใส่อยู่", "ON"), 18 * u, 0xFF0B2A14, 0xFF7CFF8A);
                 plain(c, Defs.P_NAME[pt], cr.centerX(), cr.bottom + 26 * u, 20 * u, own ? 0xFFE6E0FF : 0xFF6A6488, Paint.Align.CENTER, cell);
                 scrollBtn(cr, () -> {
                     if (!pf.skins.contains(key)) {
                         showToast(Skins.name(key) + (st == Skins.ANNIV ? L.t(" • ได้จากอีเวนต์ครบรอบเท่านั้น", " • anniversary event only")
                                 : st == Skins.ADMIN ? L.t(" • ได้จาก Admin Capsule (Admin Abuse)", " • from Admin Capsules (Admin Abuse)")
+                                : st == Skins.CHRONO ? L.t(" • ซื้อได้ที่ร้านค้า มุม Hour Skin", " • sold in the shop's Hour Skin corner")
                                 : L.t(" • ยังไม่มี (สุ่มจาก Raid Capsule)", " • not owned yet (Raid Capsule)")));
                         return;
                     }
@@ -3661,7 +3769,7 @@ public final class GameView extends View {
         RectF r = new RectF(30 * u, 110 * u, W - 30 * u, H - 110 * u);
         popupFrame(c, r, L.t("อัตรา: Raid Capsule", "Rates: Raid Capsule"));
         java.util.List<Integer> all = Skins.all();
-        all.removeIf(k -> Skins.event(Skins.styleOf(k))); // event skins never drop from capsules
+        all.removeIf(k -> Skins.event(Skins.styleOf(k)) || Skins.shopOnly(Skins.styleOf(k))); // event / shop skins never drop from capsules
         float cell = (r.width() - 80 * u) / 5f, rowH = cell + 44 * u, headH = 90 * u, contentH = 0;
         for (int tier : Skins.TIER_ORDER) {
             int n = 0;
@@ -9459,30 +9567,30 @@ public final class GameView extends View {
 
     void drawPlaza(Canvas c) {
         header(c, L.t("พลาซ่า", "Plaza"), 0, pf.stars, 4, pf.gold);
-        String[] tabs = {L.t("ตลาด", "Market"), L.t("ขายไอเทม", "Sell items"), L.t("เทรด", "Trades")};
-        float tw = (W - 120 * u) / 3f;
+        String[] tabs = {L.t("ตลาด", "Market"), L.t("เทรด", "Trades")};
+        if (plazaTab > 1) plazaTab = 1;
+        float tw = (W - 110 * u) / 2f;
         java.util.List<Social.Trade> tin;
         synchronized (social) { tin = new java.util.ArrayList<>(social.tradesIn); }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
             final int ti = i;
             rf.set(50 * u + i * (tw + 10 * u), 190 * u, 50 * u + i * (tw + 10 * u) + tw, 280 * u);
             button(c, rf, tabs[i], plazaTab == i ? 0xFFE0A020 : 0xFF3A3360, true, () -> plazaTab = ti);
-            if (i == 2 && !tin.isEmpty()) { p.setShader(null); p.setColor(0xFFFF3B5B); c.drawCircle(rf.right - 16 * u, rf.top + 14 * u, 12 * u, p); }
+            if (i == 1 && !tin.isEmpty()) { p.setShader(null); p.setColor(0xFFFF3B5B); c.drawCircle(rf.right - 16 * u, rf.top + 14 * u, 12 * u, p); }
         }
         if (cloud.uid == null) { plain(c, L.t("ต้องออนไลน์ก่อน", "You need to be online"), W / 2, 600 * u, 32 * u, 0xFFE6E0FF, Paint.Align.CENTER, 0); return; }
         plazaPoll += 0.016f;
         if (plazaPoll > 6f) { plazaPoll = 0; plazaRefresh(true); }
         if (plazaTab == 0) plazaMarket(c);
-        else if (plazaTab == 1) plazaSell(c);
         else plazaTrades(c, tin);
     }
 
     void plazaMarket(Canvas c) {
         rf.set(40 * u, 300 * u, W / 2 - 10 * u, 400 * u);
-        button(c, rf, L.t("+ ลงขาย", "+ Sell something"), 0xFF2FB86A, true, () -> { listMode = 0; popup = P_LIST; });
+        button(c, rf, L.t("+ ลงขายดาว", "+ Sell a planet"), 0xFF2FB86A, true, () -> { listMode = 0; popup = P_LIST; });
         rf.set(W / 2 + 10 * u, 300 * u, W - 40 * u, 400 * u);
         button(c, rf, L.t("รีเฟรช", "Refresh"), 0xFF4F8BFF, true, () -> plazaRefresh(true));
-        plain(c, L.t("ขายดาว/ของด้วย Gold หรือแลกดาวกับดาว • ผู้ขายได้ 95% • ลงได้ " + Social.MAX_LISTINGS + " ชิ้น", "Sell planets/things for Gold or swap planet for planet • sellers get 95% • up to " + Social.MAX_LISTINGS),
+        plain(c, L.t("ขายดาวให้ผู้เล่นอื่นเพื่อรับ Gold หรือแลกดาวกับดาว • ผู้ขายได้ 95% • ลงได้ " + Social.MAX_LISTINGS + " ตัว", "Sell planets to players for Gold or swap planet for planet • sellers get 95% • up to " + Social.MAX_LISTINGS),
                 W / 2, 440 * u, 22 * u, 0xFFC9C2E6, Paint.Align.CENTER, W - 80 * u);
         java.util.List<Social.Listing> l;
         synchronized (social) { l = new java.util.ArrayList<>(social.market); }
@@ -9516,34 +9624,6 @@ public final class GameView extends View {
             y += rowH;
         }
         if (l.isEmpty()) plain(c, L.t("ยังไม่มีของขาย • ลงขายชิ้นแรกเลย!", "Nothing for sale yet • be the first!"), W / 2, view.top + 80 * u, 28 * u, 0xFF8A84A0, Paint.Align.CENTER, 0);
-        endScroll(c);
-    }
-
-    void plazaSell(Canvas c) {
-        plain(c, L.t("ขายไอเทมให้ระบบรับ Gold ทันที • ดาวขายเป็น Gold ไม่ได้ ให้ลงตลาดแทน", "Sell items to the system for Gold • planets can't be sold for Gold, list them in the Market"),
-                W / 2, 330 * u, 24 * u, 0xFFC9C2E6, Paint.Align.CENTER, W - 80 * u);
-        java.util.ArrayList<Integer> pl = new java.util.ArrayList<>();
-        for (int t = 0; t < Defs.P_COUNT; t++) if (pf.owned[t] && Defs.P_RARITY[t] < Defs.EXCLUSIVE) pl.add(t);
-        java.util.ArrayList<Integer> its = new java.util.ArrayList<>();
-        for (int i = 0; i < Items.COUNT; i++) if (pf.items[i] > 0 && Profile.itemGold(i) > 0) its.add(i);
-        float rowH = 140 * u;
-        RectF view = new RectF(30 * u, 370 * u, W - 30 * u, navTop - 20 * u);
-        pl.clear();
-        beginScroll(c, 6200, view, its.size() * rowH + 140 * u, 0.016f);
-        float y = view.top;
-        y += 20 * u;
-        text(c, L.t("ไอเทม", "Items"), 50 * u, y + 40 * u, 34 * u, 0xFFFFD23F, Paint.Align.LEFT, 0);
-        y += 60 * u;
-        for (final int i : its) {
-            RectF row = new RectF(40 * u, y, W - 40 * u, y + rowH - 14 * u);
-            panel(c, row, 0xEE1A1440, 24 * u);
-            itemIcon(c, i, row.left + 75 * u, row.centerY(), 40 * u);
-            text(c, Items.NAME[i] + "  x" + pf.items[i], row.left + 145 * u, row.centerY() + 10 * u, 30 * u, 0xFFFFFFFF, Paint.Align.LEFT, row.width() - 440 * u);
-            RectF bt = new RectF(row.right - 260 * u, row.top + 18 * u, row.right - 20 * u, row.bottom - 18 * u);
-            flatOrButton(c, bt, "+" + Profile.itemGold(i) + " Gold", 0xFFE0A020, true);
-            scrollBtn(bt, () -> { if (pf.sellItemForGold(i)) { showToast("+" + Profile.itemGold(i) + " Gold"); pushNow(); } });
-            y += rowH;
-        }
         endScroll(c);
     }
 
@@ -9621,30 +9701,38 @@ public final class GameView extends View {
         if (tradeTo == null) { popup = P_NONE; return; }
         RectF r = new RectF(40 * u, 200 * u, W - 40 * u, H - 200 * u);
         popupFrame(c, r, L.t("เทรดกับ ", "Trade with ") + tradeTo.name);
-        float colW = (r.width() - 90 * u) / 2f, top = r.top + 150 * u, bot = r.bottom - 300 * u;
+        float top = r.top + 140 * u, bot = r.bottom - 300 * u;
+        RectF view = new RectF(r.left + 20 * u, top, r.right - 20 * u, bot);
+        p.setShader(null);
+        p.setColor(0x55080320);
+        c.drawRoundRect(view, 22 * u, 22 * u, p);
+        float rowH = 110 * u, headH = 80 * u, addH = 110 * u;
+        float contentH = 2 * (headH + addH) + (tradeGive.size() + tradeWant.size()) * rowH + 20 * u;
+        beginScroll(c, 6500, view, contentH, 0.016f);
+        float y = view.top + 10 * u;
         for (int side = 0; side < 2; side++) {
             final java.util.ArrayList<String> lst = side == 0 ? tradeGive : tradeWant;
             final int sd = side;
-            RectF b = new RectF(r.left + 30 * u + side * (colW + 30 * u), top, r.left + 30 * u + side * (colW + 30 * u) + colW, bot);
-            panel(c, b, 0xEE141030, 24 * u);
-            text(c, side == 0 ? L.t("ฉันให้", "I give") : L.t("ฉันขอ", "I want"), b.centerX(), b.top + 56 * u, 36 * u, side == 0 ? 0xFF7CFF8A : 0xFFFFB0A0, Paint.Align.CENTER, 0);
-            float y = b.top + 90 * u;
+            text(c, side == 0 ? L.t("ฉันให้", "I give") : L.t("ฉันขอ", "I want"), view.left + 30 * u, y + 52 * u, 36 * u, side == 0 ? 0xFF7CFF8A : 0xFFFFB0A0, Paint.Align.LEFT, 0);
+            y += headH;
             for (int k = 0; k < lst.size(); k++) {
                 final int kk = k;
-                RectF row = new RectF(b.left + 14 * u, y, b.right - 14 * u, y + 100 * u);
+                RectF row = new RectF(view.left + 20 * u, y, view.right - 20 * u, y + rowH - 12 * u);
                 panel(c, row, 0xEE221A48, 18 * u);
-                thingIcon(c, lst.get(k), row.left + 50 * u, row.centerY(), 32 * u);
-                plain(c, pf.describe(lst.get(k)), row.left + 95 * u, row.centerY() + 8 * u, 20 * u, 0xFFFFFFFF, Paint.Align.LEFT, row.width() - 160 * u);
-                RectF xb = new RectF(row.right - 66 * u, row.top + 20 * u, row.right - 10 * u, row.bottom - 20 * u);
-                button(c, xb, "x", 0xFF6A4A60, true, () -> lst.remove(kk));
-                y += 110 * u;
-                if (y > b.bottom - 220 * u) break;
+                thingIcon(c, lst.get(k), row.left + 55 * u, row.centerY(), 34 * u);
+                plain(c, pf.describe(lst.get(k)), row.left + 110 * u, row.centerY() + 10 * u, 26 * u, 0xFFFFFFFF, Paint.Align.LEFT, row.width() - 260 * u);
+                RectF xb = new RectF(row.right - 140 * u, row.top + 12 * u, row.right - 12 * u, row.bottom - 12 * u);
+                flatOrButton(c, xb, L.t("ลบ", "Remove"), 0xFF6A4A60, true);
+                scrollBtn(xb, () -> lst.remove(kk));
+                y += rowH;
             }
-            if (lst.size() < 4) {
-                rf.set(b.left + 14 * u, b.bottom - 110 * u, b.right - 14 * u, b.bottom - 14 * u);
-                button(c, rf, L.t("+ เพิ่ม", "+ Add"), side == 0 ? 0xFF2FB86A : 0xFFE07A3B, true, () -> { listMode = sd + 1; popup = P_LIST; });
-            }
+            RectF ab = new RectF(view.left + 20 * u, y, view.right - 20 * u, y + addH - 16 * u);
+            boolean can = lst.size() < 8;
+            flatOrButton(c, ab, L.t("+ เพิ่มของ", "+ Add"), side == 0 ? 0xFF2FB86A : 0xFFE07A3B, can);
+            if (can) scrollBtn(ab, () -> { listMode = sd + 1; popup = P_LIST; });
+            y += addH;
         }
+        endScroll(c);
         plain(c, L.t("ของที่ให้จะถูกพักไว้จนเพื่อนตอบ • ยกเลิกได้ที่ Plaza > เทรด", "What you give is held until they answer • cancel in Plaza > Trades"),
                 r.centerX(), bot + 50 * u, 22 * u, 0xFFC9C2E6, Paint.Align.CENTER, r.width() - 60 * u);
         float bw = (r.width() - 90 * u) / 2f;
@@ -9673,10 +9761,12 @@ public final class GameView extends View {
         if (listMode == 3) {
             for (int t = 0; t < Defs.P_COUNT; t++) if (Defs.P_RARITY[t] < Defs.EXCLUSIVE) opts.add("p:" + t + ":1:0:-1:0");
         } else {
-        if (listMode != 0) opts.add("g:0");
-        for (int i = 0; i < Items.COUNT; i++) if (any || pf.items[i] > 0) opts.add("i:" + i + ":0");
-        for (int m = 0; m < Defs.MOON_COUNT; m++) if (any || pf.moonsFree(m) > 0) opts.add("a:" + m + ":0");
-        if (!any) for (int k : pf.skins) if (pf.canGive("s:" + k)) opts.add("s:" + k);
+        if (listMode != 0) {
+            opts.add("g:0");
+            for (int i = 0; i < Items.COUNT; i++) if (any || pf.items[i] > 0) opts.add("i:" + i + ":0");
+            for (int m = 0; m < Defs.MOON_COUNT; m++) if (any || pf.moonsFree(m) > 0) opts.add("a:" + m + ":0");
+            if (!any) for (int k : pf.skins) if (pf.canGive("s:" + k)) opts.add("s:" + k);
+        }
         for (int t = 0; t < Defs.P_COUNT; t++) {
             if (Defs.P_RARITY[t] >= Defs.EXCLUSIVE) continue;
             if (any) opts.add("p:" + t + ":1:0:-1:0");
@@ -9724,6 +9814,10 @@ public final class GameView extends View {
         } else pickedThing(th);
     }
 
+    int suggestPrice(String th) {
+        try { return Math.max(5, pf.goldValue(Integer.parseInt(th.split(":")[1])) * 3); } catch (RuntimeException e) { return 20; }
+    }
+
     /** the thing being listed for a swap */
     String swapThing;
 
@@ -9745,7 +9839,7 @@ public final class GameView extends View {
         }
         if (listMode == 0) {
             Dialogs.ask(ctx, L.t("ตั้งราคา", "Set a price"), pf.describe(th) + L.t(" • ใส่ 0 = แลกกับดาว (เลือกดาวที่อยากได้ต่อ)", " • enter 0 to swap for a planet (pick it next)"),
-                    new String[]{L.t("ราคา (Gold)", "Price (Gold)")}, new int[]{Dialogs.NUMBER}, new String[]{""},
+                    new String[]{L.t("ราคา (Gold) • แนะนำ ", "Price (Gold) • suggested ") + suggestPrice(th)}, new int[]{Dialogs.NUMBER}, new String[]{String.valueOf(suggestPrice(th))},
                     L.t("ลงขาย", "List it"), v -> {
                         int price;
                         try { price = Integer.parseInt(v[0].trim()); } catch (NumberFormatException e) { return L.t("ใส่ตัวเลข", "Enter a number"); }

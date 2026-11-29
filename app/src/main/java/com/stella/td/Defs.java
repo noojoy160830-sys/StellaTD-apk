@@ -425,7 +425,7 @@ final class Defs {
     static final int EFF_WAVES = 25, BOSS_WAVES = 10;
 
     /** Gold shop: {grant kind (Profile.grant, 9 Millite), amount, price in Gold} */
-    static final int[][] GOLD_SHOP = {{8, 1, 10}, {3, 1, 12}, {7, 1, 30}, {6, 1, 45}, {5, 1, 12}, {0, 2000, 10}, {1, 10, 20}, {9, 5, 15}};
+    static final int[][] GOLD_SHOP = {{8, 1, 15}, {3, 1, 25}, {7, 1, 60}, {6, 1, 90}, {5, 1, 20}, {0, 1500, 40}, {1, 10, 35}, {9, 5, 25}};
 
     // ---- daily / weekly challenges
     static final String[] CH_MOD = {"Swift", "Armored", "Short Sight", "Swarm"};

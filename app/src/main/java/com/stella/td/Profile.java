@@ -49,6 +49,11 @@ final class Profile {
     final int[] missionType = new int[Missions.PER_DAY], missionProg = new int[Missions.PER_DAY];
     final boolean[] missionDone = new boolean[Missions.PER_DAY];
     boolean missionBonus;
+    // weekly missions
+    int wMissionWeek;
+    final int[] wType = new int[Missions.PER_WEEK], wProg = new int[Missions.PER_WEEK];
+    final boolean[] wDone = new boolean[Missions.PER_WEEK];
+    boolean wBonus;
     /** Base64 JPEG profile photo (used when avatar == -1) */
     String photo;
     final boolean[] owned = new boolean[Defs.P_COUNT];
@@ -121,6 +126,16 @@ final class Profile {
         missionDay = sp.getInt("missionDay", 0);
         loginStreak = sp.getInt("loginStreak", 0);
         missionBonus = sp.getBoolean("missionBonus", false);
+        wMissionWeek = sp.getInt("wMissionWeek", -1);
+        wBonus = sp.getBoolean("wBonus", false);
+        int[] wt = ints(sp.getString("wType", null), Missions.PER_WEEK, 0);
+        int[] wp = ints(sp.getString("wProg", null), Missions.PER_WEEK, 0);
+        int[] wd = ints(sp.getString("wDone", null), Missions.PER_WEEK, 0);
+        for (int i = 0; i < Missions.PER_WEEK; i++) {
+            wType[i] = Math.max(0, Math.min(Missions.COUNT - 1, wt[i]));
+            wProg[i] = wp[i];
+            wDone[i] = wd[i] == 1;
+        }
         int[] mt = ints(sp.getString("missionType", null), Missions.PER_DAY, 0);
         int[] mp = ints(sp.getString("missionProg", null), Missions.PER_DAY, 0);
         int[] md = ints(sp.getString("missionDone", null), Missions.PER_DAY, 0);
@@ -221,6 +236,13 @@ final class Profile {
         m.put("missionDay", missionDay);
         m.put("loginStreak", loginStreak);
         m.put("missionBonus", missionBonus);
+        m.put("wMissionWeek", wMissionWeek);
+        m.put("wBonus", wBonus);
+        m.put("wType", str(wType));
+        m.put("wProg", str(wProg));
+        int[] wdn = new int[Missions.PER_WEEK];
+        for (int i = 0; i < Missions.PER_WEEK; i++) wdn[i] = wDone[i] ? 1 : 0;
+        m.put("wDone", str(wdn));
         m.put("missionType", str(missionType));
         m.put("missionProg", str(missionProg));
         int[] mdn = new int[Missions.PER_DAY];
@@ -302,16 +324,6 @@ final class Profile {
         return Math.max(1, Math.round(v));
     }
 
-    /** sell a planet to the system for Gold Coin (Plaza quick-sell) */
-    int sellForGold(int t) {
-        if (!canSell(t)) return 0;
-        int v = goldValue(t);
-        strip(t);
-        gold += v;
-        save();
-        return v;
-    }
-
     /** remove a planet with everything on it (sold / traded away) */
     void strip(int t) {
         owned[t] = false;
@@ -328,6 +340,17 @@ final class Profile {
         if (deckCount() == 0) for (int k = 0; k < Defs.P_COUNT; k++) if (owned[k]) { deck[0] = k; break; }
     }
 
+    /** buy one of this hour's Hour Skins */
+    String buyHourSkin(int key) {
+        if (skins.contains(key)) return null;
+        int price = Skins.hourPrice(key);
+        if (gold < price) return null;
+        gold -= price;
+        skins.add(key);
+        save();
+        return Skins.name(key);
+    }
+
     /** buy from the Gold shop; returns the text of what was bought, or null */
     String buyGold(int i) {
         int[] it = Defs.GOLD_SHOP[i];
@@ -338,28 +361,6 @@ final class Profile {
         else s = grant(it[0], it[1]);
         save();
         return s;
-    }
-
-    /** Gold paid by the system for one of a bag item (Plaza quick-sell); 0 = can't be sold */
-    static int itemGold(int id) {
-        switch (id) {
-            case Items.STARDUST: return 1;
-            case Items.NEBULA: return 4;
-            case Items.CATALYST: return 18;
-            case Items.ART_CAPSULE: return 10;
-            case Items.SUPPLY: return 3;
-            case Items.ADMIN_CAPSULE: return 40;
-            default: return Items.isEffect(id) ? Math.round(30 * Defs.EFF_VALUE[id - Items.EFF_TOKEN]) : 0;
-        }
-    }
-
-    boolean sellItemForGold(int id) {
-        int v = itemGold(id);
-        if (v <= 0 || items[id] <= 0) return false;
-        items[id]--;
-        gold += v;
-        save();
-        return true;
     }
 
     /** put an effect token on a planet (replaces the old effect) */
@@ -656,9 +657,51 @@ final class Profile {
         save();
     }
 
+    void refreshWeekly() {
+        int w = week();
+        if (wMissionWeek == w) return;
+        wMissionWeek = w;
+        int[] t = Missions.pickWeek(w, wins >= 15);
+        for (int i = 0; i < Missions.PER_WEEK; i++) { wType[i] = t[i]; wProg[i] = 0; wDone[i] = false; }
+        wBonus = false;
+        save();
+    }
+
+    boolean wReady(int i) { return !wDone[i] && wProg[i] >= Missions.W_TARGET[wType[i]]; }
+
+    boolean wBonusReady() {
+        if (wBonus) return false;
+        for (boolean b : wDone) if (!b) return false;
+        return true;
+    }
+
+    String claimWeekly(int i) {
+        if (!wReady(i)) return null;
+        wDone[i] = true;
+        int g = Missions.W_GOLD[wType[i]];
+        gold += g;
+        save();
+        return g + " Gold";
+    }
+
+    String claimWeeklyBonus() {
+        if (!wBonusReady()) return null;
+        wBonus = true;
+        gold += Missions.W_BONUS_GOLD;
+        raidCapsules += Missions.W_BONUS_CAPSULE;
+        save();
+        return Missions.W_BONUS_GOLD + " Gold + " + Missions.W_BONUS_CAPSULE + " Raid Capsule";
+    }
+
     /** add progress to every open mission of this type (RAIDWAVE keeps the best value) */
     void track(int type, int amount) {
         if (amount <= 0) return;
+        refreshWeekly();
+        for (int i = 0; i < Missions.PER_WEEK; i++) {
+            if (wType[i] != type || wDone[i]) continue;
+            wProg[i] = type == Missions.RAIDWAVE ? Math.max(wProg[i], amount) : wProg[i] + amount;
+            wProg[i] = Math.min(wProg[i], Missions.W_TARGET[type]);
+        }
         refreshMissions();
         for (int i = 0; i < Missions.PER_DAY; i++) {
             if (missionType[i] != type || missionDone[i]) continue;
@@ -671,8 +714,10 @@ final class Profile {
 
     boolean anyMissionClaim() {
         refreshMissions();
+        refreshWeekly();
         for (int i = 0; i < Missions.PER_DAY; i++) if (missionReady(i)) return true;
-        return bonusReady();
+        for (int i = 0; i < Missions.PER_WEEK; i++) if (wReady(i)) return true;
+        return bonusReady() || wBonusReady();
     }
 
     boolean bonusReady() {
@@ -686,8 +731,9 @@ final class Profile {
         int t = missionType[i];
         missionDone[i] = true;
         String s = grant(Missions.REWARD_KIND[t] == 2 ? 2 : Missions.REWARD_KIND[t], Missions.REWARD[t]);
+        gold += Missions.DAILY_GOLD;
         save();
-        return s;
+        return s + " + " + Missions.DAILY_GOLD + " Gold";
     }
 
     String claimBonus() {
@@ -696,8 +742,9 @@ final class Profile {
         crystals += Missions.BONUS_CRYSTAL;
         raidCapsules += Missions.BONUS_CAPSULE;
         items[Items.NEBULA]++;
+        gold += Missions.BONUS_GOLD;
         save();
-        return Missions.BONUS_CRYSTAL + " Crystal + " + Missions.BONUS_CAPSULE + " Raid Capsule + 1 Nebula Core";
+        return Missions.BONUS_CRYSTAL + " Crystal + " + Missions.BONUS_CAPSULE + " Raid Capsule + 1 Nebula Core + " + Missions.BONUS_GOLD + " Gold";
     }
 
     /** true when any owned planet can be upgraded right now */
@@ -1020,7 +1067,8 @@ final class Profile {
                 items[Items.STARDUST] += 8;
                 items[Items.NEBULA] += 1;
                 stars += 500;
-                lastChallengeReward = "8 Stardust • 1 Nebula Core • 500 Star";
+                gold += 10;
+                lastChallengeReward = "8 Stardust • 1 Nebula Core • 500 Star • 10 Gold";
             } else if (g.effectStage()) {
                 int e = g.challenge - Game.CH_EFFECT;
                 if ((abuseMask & (1 << e)) == 0 && abuseId != null && !abuseId.isEmpty()) {
@@ -1034,7 +1082,8 @@ final class Profile {
                 items[Items.CATALYST] += 1;
                 items[Items.NEBULA] += 3;
                 oil += 40;
-                lastChallengeReward = "1 Evo Catalyst • 3 Nebula Core • 40 Crystal Oil";
+                gold += 40;
+                lastChallengeReward = "1 Evo Catalyst • 3 Nebula Core • 40 Crystal Oil • 40 Gold";
             }
         }
         if (g.won && g.stage != Defs.RAID && g.challenge == 0) {

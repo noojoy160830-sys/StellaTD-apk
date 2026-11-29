@@ -27,6 +27,7 @@ final class SkinArt {
             {0xFF1C0000, 0xFFFF4400, 0xFFFFF070},   // inferno
             {0xFF16245E, 0xFF9CB8FF, 0xFFFFF4D0},   // celestial
             {0xFF140004, 0xFFE0102E, 0xFFFFE8E8},   // admin
+            {0xFF1A1206, 0xFFC08A30, 0xFFFFF0C0},   // chrono (brass)
     };
 
     static int hash(int i) {
@@ -330,6 +331,31 @@ final class SkinArt {
                 p.setColor(0x99FFFFFF);
                 c.drawCircle(cx, cy, r * 1.06f, p);
                 sparkles(c, cx, cy, r, 0xFFFFF6D0, 6);
+                break;
+            }
+            case Skins.CHRONO: {
+                // a clock face: brass rim, 12 ticks and two hands
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(r * 0.08f);
+                p.setColor(0xFFE0B050);
+                c.drawCircle(cx, cy, r * 1.02f, p);
+                p.setStrokeWidth(r * 0.04f);
+                p.setColor(0xFF3A2408);
+                for (int k = 0; k < 12; k++) {
+                    double a = k * Math.PI / 6;
+                    float o = r * 0.98f, i0 = r * (k % 3 == 0 ? 0.78f : 0.86f);
+                    c.drawLine(cx + (float) Math.cos(a) * i0, cy + (float) Math.sin(a) * i0, cx + (float) Math.cos(a) * o, cy + (float) Math.sin(a) * o, p);
+                }
+                p.setStrokeCap(Paint.Cap.ROUND);
+                p.setStrokeWidth(r * 0.07f);
+                p.setColor(0xFF2A1A06);
+                c.drawLine(cx, cy, cx + r * 0.35f, cy - r * 0.35f, p);
+                p.setStrokeWidth(r * 0.045f);
+                c.drawLine(cx, cy, cx - r * 0.1f, cy - r * 0.68f, p);
+                p.setStrokeCap(Paint.Cap.BUTT);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFFFFE070);
+                c.drawCircle(cx, cy, r * 0.08f, p);
                 break;
             }
             case Skins.ADMIN: {

@@ -606,11 +606,11 @@ final class Game {
         if (stage == Defs.RAID) earnOil += 1 + wave / 10;
         int g = 4 + wave / 3;
         stars += g;
-        earnStars += 4 + wave / 2;
+        earnStars += 5 + wave / 2;
         if (wave >= maxWave) {
             won = true;
             Sfx.play(Sfx.WIN);
-            earnStars += stage == Defs.RAID ? 3000 : 80 + 30 * stage;
+            earnStars += stage == Defs.RAID ? 3000 : 120 + 25 * stage;
             if (stage == Defs.RAID) earnOil += 100;
             return;
         }

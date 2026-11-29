@@ -414,6 +414,7 @@ final class Social {
     /** want != null: a swap — the buyer pays with that planet instead of Gold */
     void list(Profile pf, String thing, int price, String want, String myName, Cloud.Cb<Boolean> cb) {
         if (want == null && (price <= 0 || price > 1000000)) { cb.done(null, L.t("ราคาไม่ถูกต้อง", "Invalid price")); return; }
+        if (!thing.startsWith("p:")) { cb.done(null, L.t("ตลาดขายได้เฉพาะดาว", "Only planets can be sold in the market")); return; }
         if (myListings() >= MAX_LISTINGS) { cb.done(null, L.t("ลงขายได้สูงสุด 5 ชิ้น", "You can list up to 5 things")); return; }
         if (!pf.giveAway(thing)) { cb.done(null, L.t("ไม่มีของชิ้นนี้", "You don't have that")); return; }
         cloud.async(() -> {

@@ -22,6 +22,32 @@ final class Missions {
 
     /** all-three-done bonus */
     static final int BONUS_CRYSTAL = 10, BONUS_CAPSULE = 1;
+    /** Gold Coins: each daily mission and the daily all-clear bonus */
+    static final int DAILY_GOLD = 8, BONUS_GOLD = 20;
+
+    // ---- weekly missions: four a week, paid in Gold Coins
+    static final int PER_WEEK = 4;
+    static final int[] W_TARGET = {1500, 12, 20, 12, 200, 15, 30, 40, 4};
+    static final int[] W_GOLD = {35, 40, 30, 40, 30, 35, 35, 45, 45};
+    static final int W_BONUS_GOLD = 60, W_BONUS_CAPSULE = 1;
+
+    static String wname(int type) {
+        return String.format(L.en ? NAME_EN[type] : NAME[type], W_TARGET[type]);
+    }
+
+    static int[] pickWeek(int week, boolean raid) {
+        Random r = new Random(week * 104729L + 31);
+        int[] out = new int[PER_WEEK];
+        boolean[] used = new boolean[COUNT];
+        if (!raid) used[RAIDWAVE] = true;
+        for (int i = 0; i < PER_WEEK; i++) {
+            int t;
+            do t = r.nextInt(COUNT); while (used[t]);
+            used[t] = true;
+            out[i] = t;
+        }
+        return out;
+    }
 
     static String name(int type) {
         return String.format(L.en ? NAME_EN[type] : NAME[type], TARGET[type]);
