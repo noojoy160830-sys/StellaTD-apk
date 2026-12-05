@@ -34,7 +34,7 @@ jobs:
         run: |
           if [ -n "$STELLA_KEYSTORE" ]; then
             echo "$STELLA_KEYSTORE" | tr -d ' \r\n' | base64 -d > app/stella.keystore
-            echo "Using the Stella signing key"
+            echo "Using the signing key"
           else
             echo "::warning::No STELLA_KEYSTORE secret - using a temporary debug key (installing this build needs an uninstall first)"
           fi
@@ -44,35 +44,12 @@ jobs:
           STELLA_KS_PASS: ${{ secrets.STELLA_KS_PASS }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleGameRelease assembleConsoleRelease
-          cp app/build/outputs/apk/game/release/app-game-release.apk "$GITHUB_WORKSPACE/StellaTD.apk"
-          cp app/build/outputs/apk/console/release/app-console-release.apk "$GITHUB_WORKSPACE/StellaConsole.apk"
-      - name: Lock Stella Console (owner only)
-        env:
-          STELLA_KS_PASS: ${{ secrets.STELLA_KS_PASS }}
-        run: |
-          # The console is never published. It is packed in an AES-encrypted zip that only opens
-          # with the owner's password (the STELLA_KS_PASS secret) and kept as a private build artifact.
-          if [ -z "$STELLA_KS_PASS" ]; then echo "::warning::No STELLA_KS_PASS secret - console not packaged"; rm -f StellaConsole.apk; exit 0; fi
-          7z a -tzip -mem=AES256 -p"$STELLA_KS_PASS" StellaConsole-owner.zip StellaConsole.apk > /dev/null
-          rm -f StellaConsole.apk
-          echo "Console locked: StellaConsole-owner.zip"
-      - name: Remove console APKs from older public releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${{ github.repository }}/releases?per_page=100" -q '.[] | .assets[] | select(.name=="StellaConsole.apk") | .id' |
-            while read id; do gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$id" && echo "removed asset $id"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: StellaConsole-owner
-          path: StellaConsole-owner.zip
-          if-no-files-found: ignore
-          retention-days: 30
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ReChess.apk"
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.0.${{ github.run_number }}
-          name: Stella TD v4.0.${{ github.run_number }}
+          tag_name: rechess-v1.0.${{ github.run_number }}
+          name: Re:Chess v1.0.${{ github.run_number }}
           make_latest: true
           files: |
-            StellaTD.apk
+            ReChess.apk

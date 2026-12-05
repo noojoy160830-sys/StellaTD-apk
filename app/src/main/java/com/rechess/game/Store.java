@@ -1,4 +1,4 @@
-package com.stella.td;
+package com.rechess.game;
 
 import android.content.SharedPreferences;
 

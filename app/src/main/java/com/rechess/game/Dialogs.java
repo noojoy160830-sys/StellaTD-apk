@@ -1,4 +1,4 @@
-package com.stella.td;
+package com.rechess.game;
 
 import android.app.Dialog;
 import android.content.Context;
@@ -50,7 +50,7 @@ final class Dialogs {
         TextView b = label(ctx, s, 18, 0xFFFFFFFF, body);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12));
-        b.setBackground(round(new int[]{top, bottom}, dp(ctx, 24), dp(ctx, 2), 0xFF0B0520));
+        b.setBackground(round(new int[]{top, bottom}, dp(ctx, 24), dp(ctx, 2), 0xFF080B14));
         return b;
     }
 
@@ -71,12 +71,12 @@ final class Dialogs {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(ctx, 22);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(round(new int[]{0xFF34207A, 0xFF150A38}, dp(ctx, 26), dp(ctx, 3), 0xFF9B7BFF));
-        TextView t = label(ctx, heading, 26, 0xFFFFD23F, title);
+        box.setBackground(round(new int[]{0xFF26304A, 0xFF121828}, dp(ctx, 26), dp(ctx, 3), 0xFFF2C14E));
+        TextView t = label(ctx, heading, 26, 0xFFF2C14E, title);
         t.setGravity(Gravity.CENTER);
         box.addView(t);
         if (message != null) {
-            TextView m = label(ctx, message, 14, 0xFFD8D0F0, body);
+            TextView m = label(ctx, message, 14, 0xFFD6DCEA, body);
             m.setGravity(Gravity.CENTER);
             m.setPadding(0, dp(ctx, 6), 0, 0);
             box.addView(m);
@@ -95,7 +95,7 @@ final class Dialogs {
         LinearLayout box = card(ctx, heading, message);
         final EditText[] fields = new EditText[hints.length];
         for (int i = 0; i < hints.length; i++) {
-            TextView lab = label(ctx, hints[i], 14, 0xFFB8AEE0, body);
+            TextView lab = label(ctx, hints[i], 14, 0xFFAAB4CC, body);
             lab.setLayoutParams(wide(ctx, i == 0 ? 16 : 10));
             box.addView(lab);
             EditText e = new EditText(ctx);
@@ -106,7 +106,7 @@ final class Dialogs {
             e.setTypeface(body);
             e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
             e.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12));
-            e.setBackground(round(new int[]{0xFF0E0828, 0xFF1A1040}, dp(ctx, 16), dp(ctx, 2), 0xFF5B4BB0));
+            e.setBackground(round(new int[]{0xFF0C1020, 0xFF18203A}, dp(ctx, 16), dp(ctx, 2), 0xFF3DDCC8));
             int t = types[i];
             if (t == PASSWORD) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             else if (t == NUMBER) e.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -124,8 +124,8 @@ final class Dialogs {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutParams(wide(ctx, 16));
-        TextView cancel = button(ctx, L.t("ยกเลิก", "Cancel"), 0xFF6A6290, 0xFF3A3360);
-        TextView ok = button(ctx, okLabel, 0xFFFFB45C, 0xFFE0560F);
+        TextView cancel = button(ctx, L.t("ยกเลิก", "Cancel"), 0xFF5A6480, 0xFF343C56);
+        TextView ok = button(ctx, okLabel, 0xFFF7D27A, 0xFFD69A1E);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         half.setMargins(0, 0, dp(ctx, 6), 0);
         cancel.setLayoutParams(half);
@@ -156,7 +156,7 @@ final class Dialogs {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutParams(wide(ctx, 18));
-        TextView cancel = button(ctx, L.t("ยกเลิก", "Cancel"), 0xFF6A6290, 0xFF3A3360);
+        TextView cancel = button(ctx, L.t("ยกเลิก", "Cancel"), 0xFF5A6480, 0xFF343C56);
         TextView ok = button(ctx, yes, 0xFFFF8A8A, 0xFFC0303A);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         half.setMargins(0, 0, dp(ctx, 6), 0);

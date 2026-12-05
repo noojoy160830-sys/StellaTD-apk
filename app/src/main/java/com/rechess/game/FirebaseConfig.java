@@ -1,4 +1,4 @@
-package com.stella.td;
+package com.rechess.game;
 
 /**
  * ===== ใส่ค่าจาก Firebase ของคุณตรงนี้ (Put your Firebase values here) =====

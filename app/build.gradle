@@ -3,30 +3,15 @@ plugins {
 }
 
 android {
-    namespace 'com.stella.td'
+    namespace 'com.rechess.game'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.stella.td'
+        applicationId 'com.rechess.game'
         minSdk 24
         targetSdk 34
-        versionCode 22
-        versionName '4.0'
-    }
-
-    // Two apps from one codebase:
-    //   game    -> "Stella TD"       (com.stella.td)
-    //   console -> "Stella Console"  (com.stella.td.console) staff-only admin console
-    flavorDimensions 'app'
-    productFlavors {
-        game {
-            dimension 'app'
-        }
-        console {
-            dimension 'app'
-            applicationIdSuffix '.console'
-            versionNameSuffix '-console'
-        }
+        versionCode 1
+        versionName '1.0'
     }
 
     // A fixed key keeps every build installable over the previous one (no uninstall, data kept).

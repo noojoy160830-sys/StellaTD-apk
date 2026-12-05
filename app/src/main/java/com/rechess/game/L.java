@@ -1,4 +1,4 @@
-package com.stella.td;
+package com.rechess.game;
 
 /** Tiny localisation helper: every UI string is written as a Thai / English pair. */
 final class L {
